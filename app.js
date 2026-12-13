@@ -1,7 +1,7 @@
 /* Γεωτεμάχια Mobile — εφαρμογή κινητού (PWA). */
 {
 'use strict';
-const VERSION = '1.1';
+const VERSION = '1.2';
 const G = window.GeoCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -324,6 +324,8 @@ const toLL = ([x, y]) => G.egsaToWgs84(x, y);
 function initMap() {
   if (map) return;
   map = L.map('map', { zoomControl: true, attributionControl: true, maxZoom: 22 }).setView([37.67, 21.44], 11);
+  window.__lmap = map;
+  map.createPane('mePane').style.zIndex = 700;   // πάνω από τις ετικέτες (650), για να πιάνεται πάντα η κουκκίδα
   map.on('zoomend', () => drawMap());
   layers = L.layerGroup().addTo(map);
   setBase(opts.base);
@@ -388,10 +390,60 @@ function drawMap() {
     }
   });
   if (lastFix) {
-    if (lastFix.accuracy) L.circle([lastFix.lat, lastFix.lon], { radius: lastFix.accuracy, color: '#2f80ed', weight: 1, fillOpacity: 0.1 }).addTo(layers);
-    L.circleMarker([lastFix.lat, lastFix.lon], { radius: 7, color: '#fff', weight: 3, fillColor: '#2f80ed', fillOpacity: 1 }).addTo(layers);
+    if (lastFix.accuracy) L.circle([lastFix.lat, lastFix.lon], { radius: lastFix.accuracy, color: '#2f80ed', weight: 1, fillOpacity: 0.1, interactive: false }).addTo(layers);
+    addDraggableMe();
   }
 }
+/* Μετακινούμενο σημείο: σύρε την μπλε κουκκίδα → νέο ΚΑΕΚ (ζωντανά κατά τη μετακίνηση, πλήρως στο άφημα). */
+const meIcon = L.divIcon({ className: 'me-pin', html: '<span></span>', iconSize: [44, 44], iconAnchor: [22, 22] });
+let dragBusy = false, dragNext = null;
+async function liveKaek(ll) {
+  if (!pack) return;
+  if (dragBusy) { dragNext = ll; return; }
+  dragBusy = true;
+  try {
+    const [x, y] = G.wgs84ToEgsa(ll.lat, ll.lng);
+    const res = await pack.atPoint(x, y, 3);
+    const k = res.inside.length ? res.inside.map(f => f.kaek).join(', ') : 'εκτός γεωτεμαχίου';
+    showDragInfo('ΚΑΕΚ: ' + k);
+  } catch (e) { /* συνεχίζουμε */ }
+  dragBusy = false;
+  if (dragNext) { const n = dragNext; dragNext = null; liveKaek(n); }
+}
+function showDragInfo(text) {
+  let el = $('dragInfo');
+  if (!el) { el = document.createElement('div'); el.id = 'dragInfo'; $('map').appendChild(el); }
+  el.textContent = text; el.style.display = 'block';
+}
+function hideDragInfo(delay = 0) { setTimeout(() => { const el = $('dragInfo'); if (el) el.style.display = 'none'; }, delay); }
+function addDraggableMe() {
+  const m = L.marker([lastFix.lat, lastFix.lon], { icon: meIcon, pane: 'mePane', draggable: true, autoPan: true, zIndexOffset: 1000, keyboard: false, title: 'Σύρε για άλλο σημείο' }).addTo(layers);
+  m.on('dragstart', () => { showDragInfo('Σύρε στο γεωτεμάχιο…'); });
+  m.on('drag', e => liveKaek(e.target.getLatLng()));
+  m.on('dragend', e => { const ll = e.target.getLatLng(); setTimeout(() => afterDrag(ll), 0); });
+}
+async function afterDrag(ll) {
+  {
+    const res = await lookupLatLon(ll.lat, ll.lng, 0, 'Μετακινημένο σημείο');
+    if (!res) { hideDragInfo(); return; }
+    const k = res.inside.length ? res.inside.map(f => f.kaek).join(', ') : 'Δεν βρέθηκε γεωτεμάχιο';
+    showDragInfo((res.inside.length ? 'ΚΑΕΚ: ' : '') + k + ' · πάτησε το πολύγωνο για στοιχεία');
+    hideDragInfo(5000);
+  }
+}
+function fitMapHeight() {
+  const el = $('map'); if (!el || !$('v-map').classList.contains('on')) return;
+  window.scrollTo(0, 0);
+  const nav = $('nav'), bars = $('v-map').querySelectorAll('.mapbar'), bottom = bars[bars.length - 1];
+  const top = el.getBoundingClientRect().top + window.scrollY;
+  const avail = window.innerHeight - top - (bottom ? bottom.offsetHeight : 0) - (nav ? nav.offsetHeight : 0) - 4;
+  el.style.height = Math.max(260, avail) + 'px';
+  const extra = document.documentElement.scrollHeight - window.innerHeight;   // ό,τι περισσεύει (περιθώρια σελίδας)
+  if (extra > 0) el.style.height = Math.max(260, avail - extra) + 'px';
+  window.scrollTo(0, 0);
+  if (map) map.invalidateSize();
+}
+window.addEventListener('resize', () => setTimeout(fitMapHeight, 50));
 function fitTo(parcels) {
   if (!map) return;
   const pts = parcels.flatMap(p => p.coords.map(toLL));
@@ -416,7 +468,7 @@ $('fitBtn').addEventListener('click', () => {
 function show(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   document.querySelectorAll('#nav button').forEach(b => b.setAttribute('aria-current', String(b.dataset.v === v)));
-  if (v === 'map') { initMap(); setTimeout(() => { map.invalidateSize(); drawMap(); }, 30); }
+  if (v === 'map') { initMap(); setTimeout(() => { fitMapHeight(); map.invalidateSize(); drawMap(); }, 30); }
   if (v !== 'map') window.scrollTo(0, 0);
 }
 $('nav').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) show(b.dataset.v); });

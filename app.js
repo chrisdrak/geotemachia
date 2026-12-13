@@ -1,7 +1,7 @@
 /* Γεωτεμάχια Mobile — εφαρμογή κινητού (PWA). */
 {
 'use strict';
-const VERSION = '1.3';
+const VERSION = '1.4';
 const G = window.GeoCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -62,7 +62,24 @@ async function shareFile(blob, name, text) {
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: name, text }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
+  /* Ο Chrome δεν επιτρέπει κοινοποίηση αρχείων .kmz/.json από ιστοσελίδα:
+     κοινοποιούμε το κείμενο (ΚΑΕΚ, εμβαδόν, σύνδεσμος Google Maps) και το αρχείο πάει στις Λήψεις. */
+  if (navigator.share) {
+    const msg = (text || name) + '\n\n(Το αρχείο ' + name + ' αποθηκεύτηκε στις Λήψεις του κινητού.)';
+    let shared = false;
+    try { await navigator.share({ title: name, text: msg }); shared = true; }
+    catch (e) { if (e.name === 'AbortError') { download(blob, name); return; } }
+    download(blob, name);
+    toast(shared ? 'Στάλθηκε το κείμενο· το ' + name + ' είναι στις Λήψεις για επισύναψη.' : 'Έγινε λήψη του ' + name + '.');
+    return;
+  }
   download(blob, name); toast('Η κοινοποίηση δεν υποστηρίζεται — έγινε λήψη του αρχείου.');
+}
+function parcelsText(list) {
+  return list.map(p => {
+    let a = ''; try { a = ' · ' + f2(G.partArea({ outer: p.coords, holes: p.holes || [] })) + ' τ.μ.'; } catch (e) { /* χωρίς εμβαδόν */ }
+    return (p.kaek ? 'ΚΑΕΚ ' + p.kaek : p.name) + a + '\n' + G.mapsUrl(p);
+  }).join('\n\n');
 }
 const safeName = s => String(s || 'geotemachia').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80);
 const kmzBlob = (parcels, title) => new Blob([G.buildKmz(parcels, title)], { type: 'application/vnd.google-earth.kmz' });
@@ -178,11 +195,12 @@ $('plist').addEventListener('click', async e => {
   const b = e.target.closest('button[data-i]'); if (!b) return;
   const p = project[+b.dataset.i];
   const act = await sheet(p.name, `<p class="small">${f2(G.partArea({ outer: p.coords, holes: p.holes || [] }))} τ.μ. · ${p.coords.length} κορυφές${p.source ? ' · ' + esc(p.source) : ''}</p>`,
-    [{ label: 'Στον χάρτη', value: 'map', cls: 'pri' }, { label: 'Google Maps', value: 'gm' }, { label: 'KMZ', value: 'kmz' },
+    [{ label: 'Στον χάρτη', value: 'map', cls: 'pri' }, { label: 'Google Maps', value: 'gm' }, { label: 'KMZ', value: 'kmz' }, { label: 'Κοινοποίηση', value: 'share' },
       { label: 'Μετονομασία', value: 'ren' }, { label: 'Διαγραφή', value: 'del', cls: 'danger' }, { label: 'Κλείσιμο', value: null }]);
   if (act === 'map') { show('map'); drawMap(); fitTo([p]); }
   if (act === 'gm') openExternal(G.mapsUrl(p));
   if (act === 'kmz') download(kmzBlob([p], p.name), safeName(p.kaek || p.name) + '.kmz');
+  if (act === 'share') shareFile(kmzBlob([p], p.name), safeName(p.kaek || p.name) + '.kmz', parcelsText([p]));
   if (act === 'ren') {
     const name = await sheet('Μετονομασία', `<input id="renIn" value="${esc(p.name)}" aria-label="Όνομα">`,
       [{ label: 'Αποθήκευση', value: box => box.querySelector('#renIn').value.trim(), cls: 'pri' }, { label: 'Άκυρο', value: null }]);
@@ -193,7 +211,7 @@ $('plist').addEventListener('click', async e => {
   }
 });
 $('kmzAll').addEventListener('click', () => project.length ? download(kmzBlob(project, 'Γεωτεμάχια'), 'geotemachia.kmz') : toast('Το έργο είναι άδειο.'));
-$('shareAll').addEventListener('click', () => project.length ? shareFile(kmzBlob(project, 'Γεωτεμάχια'), 'geotemachia.kmz', 'Γεωτεμάχια') : toast('Το έργο είναι άδειο.'));
+$('shareAll').addEventListener('click', () => project.length ? shareFile(kmzBlob(project, 'Γεωτεμάχια'), 'geotemachia.kmz', parcelsText(project)) : toast('Το έργο είναι άδειο.'));
 $('saveProj').addEventListener('click', () => project.length ? download(new Blob([G.projectJson(project)], { type: 'application/json' }), 'geotemachia_erg.json') : toast('Το έργο είναι άδειο.'));
 $('openProj').addEventListener('click', () => $('projFile').click());
 $('projFile').addEventListener('change', async e => {

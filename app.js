@@ -1,7 +1,7 @@
 /* Γεωτεμάχια Mobile — εφαρμογή κινητού (PWA). */
 {
 'use strict';
-const VERSION = '1.2';
+const VERSION = '1.3';
 const G = window.GeoCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

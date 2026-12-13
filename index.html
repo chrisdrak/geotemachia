@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Γεωτεμάχια Mobile</title>
+<meta name="description" content="Εύρεση ΚΑΕΚ από GPS χωρίς internet, τοπογραφικά PDF, κάμερα και AI για γεωτεμάχια ΕΓΣΑ'87.">
+<meta name="theme-color" content="#0b4f6c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="lib/leaflet.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f7,#0e1417);--card:light-dark(#fff,#162026);--ink:light-dark(#14212a,#e6edf1);--mute:light-dark(#5b6b75,#93a4ae);
+--line:light-dark(#dbe2e6,#26343c);--pri:#0b4f6c;--pri2:light-dark(#0b4f6c,#5fb4d8);--acc:#e77d23;--ok:#1f7a4d;--warn:#b0551a;--bad:#b3261e;
+--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:10px 14px;background:light-dark(#e8eef1,#22313a);font-weight:600}
+button.pri{background:var(--pri);color:#fff}button.acc{background:var(--acc);color:#fff}button.ghost{background:transparent;border:1px solid var(--line)}
+button.danger{background:transparent;color:var(--bad);border:1px solid var(--line)}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{width:100%;font-size:16px;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+textarea{min-height:120px;font-family:ui-monospace,Consolas,monospace;font-size:14px}
+label{font-size:14px;color:var(--mute);display:block;margin:10px 0 4px}
+h2{font-size:20px;margin:4px 0 12px;line-height:1.2}h3{font-size:16px;margin:14px 0 6px}
+.small{font-size:13px;color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 auto}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:light-dark(#e7f0f4,#1c2d36);color:var(--pri2)}
+.pill.warn{background:light-dark(#fdeee2,#3a2617);color:var(--warn)}.pill.ok{background:light-dark(#e2f3ea,#173527);color:var(--ok)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:sticky;top:0;z-index:1000;background:var(--pri);color:#fff;padding:calc(10px + var(--safe-t)) 16px 10px;display:flex;align-items:center;gap:10px}
+header .ttl{flex:1;display:flex;flex-direction:column;line-height:1.15;min-width:0}header b{font-size:18px}header small{font-size:12px;opacity:.85}
+#packChip{font-size:12px;background:rgba(255,255,255,.16);padding:4px 10px;border-radius:999px;max-width:55%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{padding:4px 14px calc(92px + var(--safe-b));max-width:760px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:1000;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
+nav button{background:none;border-radius:0;min-height:60px;padding:6px 2px;font-size:12px;font-weight:600;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button svg{width:24px;height:24px}
+nav button[aria-current=true]{color:var(--pri2)}
+.view{display:none}.view.on{display:block}
+</style>
+<header><div class="ttl"><b>Γεωτεμάχια Mobile</b><small>Δρακόπουλος Χρήστος</small></div><span id="packChip">Χωρίς πακέτο ΚΑΕΚ</span></header>
+<main>
+
+<style>
+#gpsBtn{width:100%;min-height:72px;font-size:19px;border-radius:18px;display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px}
+#gpsBtn svg{width:28px;height:28px}
+#gpsState{margin-top:8px}
+.kaek{font-size:26px;font-weight:800;letter-spacing:.5px;font-variant-numeric:tabular-nums;background:none;padding:0;min-height:0;color:var(--ink);text-align:start}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.facts div{background:light-dark(#f1f5f7,#1c2830);border-radius:10px;padding:8px}
+.facts b{display:block;font-size:17px;font-variant-numeric:tabular-nums}.facts span{font-size:12px;color:var(--mute)}
+.actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.actions button{font-size:14px;padding:8px 6px}
+.note{border-left:4px solid var(--warn);padding:8px 10px;background:light-dark(#fff6ef,#2a1d14);border-radius:8px;margin:8px 0;font-size:14px}
+</style>
+<section class="view on" id="v-find" aria-label="Εύρεση ΚΑΕΚ">
+  <button class="pri" id="gpsBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/></svg>Βρες ΚΑΕΚ από τη θέση μου</button>
+  <div id="gpsState" class="small">Χρησιμοποιεί το GPS του κινητού και το πακέτο ΚΑΕΚ της συσκευής — δεν χρειάζεται internet.</div>
+  <div id="results"></div>
+  <div class="card">
+    <label for="locInput">Συντεταγμένες, σύνδεσμος Google Maps ή Χ Υ ΕΓΣΑ'87</label>
+    <div class="row"><input id="locInput" inputmode="text" autocomplete="off" placeholder="37.67838, 21.44262"><button id="locBtn" style="flex:0 0 auto">Αναζήτηση</button></div>
+    <label for="kaekInput">Αναζήτηση με ΚΑΕΚ</label>
+    <div class="row"><input id="kaekInput" inputmode="numeric" autocomplete="off" placeholder="151775119027"><button id="kaekBtn" style="flex:0 0 auto">Αναζήτηση</button></div>
+  </div>
+</section>
+
+<style>
+#v-map.on{display:block;margin:0 -14px}
+#map{height:calc(100dvh - 200px - var(--safe-b) - var(--safe-t));min-height:320px;background:light-dark(#e9edef,#1a2328)}
+.mapbar{display:flex;gap:6px;flex-wrap:wrap;padding:8px 14px;align-items:center}
+.mapbar button{min-height:40px;padding:6px 10px;font-size:14px}
+.mapbar label{display:flex;align-items:center;gap:4px;margin:0;font-size:14px;color:var(--ink)}
+.mapbar input[type=checkbox]{width:20px;height:20px}
+.mapbar select{width:auto;padding:6px 8px}
+.lbl{background:rgba(255,255,255,.85);color:#1b1b1b;border-radius:4px;padding:0 3px;font:600 11px system-ui;white-space:nowrap;border:0;box-shadow:none}
+.lbl.big{font-size:12px;border:1.5px solid #e77d23;padding:2px 5px;text-align:center;white-space:pre}
+.leaflet-tooltip.lbl::before{display:none}
+</style>
+<section class="view" id="v-map" aria-label="Χάρτης">
+  <div class="mapbar">
+    <select id="baseSel" aria-label="Υπόβαθρο"><option value="sat">Δορυφόρος</option><option value="osm">Χάρτης</option><option value="none">Χωρίς υπόβαθρο</option></select>
+    <label><input type="checkbox" id="optVert"> Κορυφές</label>
+    <label><input type="checkbox" id="optSides"> Μήκη πλευρών</label>
+    <label><input type="checkbox" id="optLabels" checked> Ετικέτες</label>
+  </div>
+  <div id="map"></div>
+  <div class="mapbar"><button id="pickBtn" class="ghost">Σημείο στον χάρτη → ΚΑΕΚ</button><button id="meBtn" class="ghost">Η θέση μου</button><button id="fitBtn" class="ghost">Όλα</button></div>
+</section>
+
+<section class="view" id="v-docs" aria-label="Έγγραφα">
+  <h2>Τοπογραφικά, φωτογραφίες, κείμενο</h2>
+  <div class="grid2">
+    <button class="pri" id="pdfBtn">Τοπογραφικό PDF</button>
+    <button class="pri" id="camBtn">Φωτογραφία με κάμερα</button>
+    <button id="galBtn">Εικόνα από συλλογή</button>
+    <button id="txtBtn">Επικόλληση κειμένου</button>
+  </div>
+  <input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
+  <input type="file" id="camFile" accept="image/*" capture="environment" hidden>
+  <input type="file" id="galFile" accept="image/*" hidden>
+  <p class="small">PDF από πρόγραμμα μηχανικού: οι συντεταγμένες διαβάζονται απευθείας από το κείμενο, χωρίς AI. Σκαναρισμένα PDF και φωτογραφίες ανοίγουν στον επεξεργαστή εικόνας για περικοπή, περιστροφή, αντίθεση και μετά αναγνώριση με AI.</p>
+  <div id="docOut"></div>
+</section>
+
+<style>
+.plist{list-style:none;margin:0;padding:0}
+.plist li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.sw{width:18px;height:18px;border-radius:5px;flex:0 0 auto}
+.plist .t{flex:1}.plist .t b{display:block;overflow-wrap:anywhere}
+.plist button{min-height:40px;padding:6px 10px;font-size:14px;flex:0 0 auto}
+</style>
+<section class="view" id="v-proj" aria-label="Έργο">
+  <h2>Έργο <span class="pill" id="projCount">0</span></h2>
+  <ul class="plist" id="plist"></ul>
+  <p class="small" id="projEmpty">Το έργο είναι άδειο. Πρόσθεσε γεωτεμάχια από την Εύρεση ΚΑΕΚ ή τα Έγγραφα.</p>
+  <div class="grid2" style="margin-top:12px">
+    <button class="pri" id="kmzAll">KMZ όλων</button>
+    <button id="shareAll">Κοινοποίηση KMZ</button>
+    <button id="saveProj">Αποθήκευση έργου (Studio)</button>
+    <button id="openProj">Άνοιγμα έργου</button>
+  </div>
+  <button class="danger" id="clearProj" style="width:100%;margin-top:8px">Καθαρισμός έργου</button>
+  <input type="file" id="projFile" accept=".json,application/json" hidden>
+  <p class="small">Το αρχείο έργου έχει την ίδια μορφή με το «Αποθήκευση έργου» του Γεωτεμάχια Studio και ανοίγει εκεί με «Εισαγωγή JSON».</p>
+</section>
+
+<style>
+.prov{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.prov .row button{flex:0 0 auto;font-size:14px}
+.keyres{font-size:14px;margin-top:6px}
+</style>
+<section class="view" id="v-set" aria-label="Ρυθμίσεις">
+  <div class="card">
+    <h2>Πακέτο ΚΑΕΚ</h2>
+    <div id="packInfo" class="small">Δεν έχει φορτωθεί πακέτο.</div>
+    <div class="row" style="margin-top:10px"><button class="pri" id="packLoad">Φόρτωση πακέτου (.kaekpack)</button><button class="danger" id="packDel" style="flex:0 0 auto">Αφαίρεση</button></div>
+    <input type="file" id="packFile" accept=".kaekpack,application/octet-stream" hidden>
+    <p class="small">Το πακέτο φτιάχνεται στο Γεωτεμάχια Studio: καρτέλα «Αναζήτηση ΚΑΕΚ» → «📱 Πακέτο για κινητό…». Αποθηκεύεται μέσα στην εφαρμογή· η αναζήτηση δουλεύει χωρίς internet.</p>
+  </div>
+  <div class="card">
+    <h2>AI — κλειδιά API</h2>
+    <p class="note">Τα κλειδιά αποθηκεύονται μόνο σε αυτή τη συσκευή, μέσα στην εφαρμογή. Όποιος έχει πρόσβαση στο ξεκλείδωτο κινητό μπορεί να τα χρησιμοποιήσει.</p>
+    <label for="provSel">Πάροχος για αναγνώριση εικόνων / PDF</label>
+    <select id="provSel"></select>
+    <div id="provs"></div>
+  </div>
+  <div class="card small">
+    <h3>Σχετικά</h3>
+    <p><b>Γεωτεμάχια Mobile</b> — Δρακόπουλος Χρήστος</p>
+  </div>
+  <div class="card small">
+    <h3>Δεδομένα και άδειες</h3>
+    <p>Γεωτεμάχια και ΚΑΕΚ: Ελληνικό Κτηματολόγιο — data.gov.gr, άδεια CC BY 4.0. Τα αποτελέσματα είναι βοηθητικά και δεν αποτελούν πιστοποιητικό ή επίσημη αποτύπωση.</p>
+    <p>Υπόβαθρα (με internet): Esri World Imagery · © OpenStreetMap contributors. Βιβλιοθήκες: Leaflet (BSD-2), pdf.js (Apache-2.0).</p>
+    <p id="verInfo"></p>
+  </div>
+</section>
+</main>
+
+<nav id="nav">
+  <button data-v="find" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/></svg>Εύρεση</button>
+  <button data-v="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>Χάρτης</button>
+  <button data-v="docs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Έγγραφα</button>
+  <button data-v="proj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6l5-2 6 3 5-2v13l-5 2-6-3-5 2z"/></svg>Έργο</button>
+  <button data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ρυθμίσεις</button>
+</nav>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet>div{background:var(--card);width:100%;max-width:760px;max-height:92dvh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + var(--safe-b))}
+.sheet pre{white-space:pre-wrap;font-size:13px;background:light-dark(#f1f5f7,#1c2830);padding:8px;border-radius:8px;max-height:30dvh;overflow:auto}
+.sheet .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.sheet .btns button{flex:1 1 40%}
+#toast{position:fixed;left:50%;bottom:calc(76px + var(--safe-b));transform:translateX(-50%);z-index:4000;background:#14212a;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;display:none}
+.ed{position:fixed;inset:0;z-index:2500;background:#0c1114;color:#fff;display:flex;flex-direction:column}
+.ed .bar{display:flex;gap:6px;flex-wrap:wrap;padding:calc(8px + var(--safe-t)) 10px 8px;background:#162026}
+.ed .bar button{min-height:40px;padding:6px 10px;font-size:14px;background:#22313a;color:#fff}
+.ed .bar button.pri{background:var(--pri)}.ed .bar button.acc{background:var(--acc)}
+.ed .stage{flex:1;position:relative;overflow:hidden;touch-action:none}
+.ed canvas{position:absolute;left:0;top:0}
+.ed .sliders{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;padding:8px 12px calc(8px + var(--safe-b));background:#162026;font-size:13px}
+.ed input[type=range]{padding:0;border:0;background:none}
+</style>
+<div id="toast" role="status"></div>
+<script src="lib/leaflet.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

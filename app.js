@@ -1,7 +1,7 @@
 /* Γεωτεμάχια Mobile — εφαρμογή κινητού (PWA). */
 {
 'use strict';
-const VERSION = '1.4';
+const VERSION = '1.5';
 const G = window.GeoCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -75,10 +75,32 @@ async function shareFile(blob, name, text) {
   }
   download(blob, name); toast('Η κοινοποίηση δεν υποστηρίζεται — έγινε λήψη του αρχείου.');
 }
+/* Κοινοποίηση κειμένου (ΚΑΕΚ, εμβαδόν, στίγμα) — δουλεύει σε Chrome και APK, χωρίς λήψη αρχείου. */
+async function shareText(text, title) {
+  if (NB && NB.shareText) { NB.shareText(text, title || 'ΚΑΕΚ'); return; }
+  if (navigator.share) {
+    try { await navigator.share({ title: title || 'ΚΑΕΚ', text }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  copyText(text); toast('Η κοινοποίηση δεν υποστηρίζεται εδώ — το κείμενο αντιγράφηκε· επικόλλησέ το στο Viber/email.');
+}
+const ll6 = (lat, lon) => lat.toFixed(6) + ', ' + lon.toFixed(6);
+function featureShareText(f, area, ps, ctx) {
+  const lines = ['ΚΑΕΚ ' + f.kaek, 'Εμβαδόν: ' + f2(area) + ' τ.μ.'];
+  if (ctx && ctx.x != null && ctx.y != null) {
+    const [lat, lon] = G.egsaToWgs84(ctx.x, ctx.y);
+    lines.push('Στίγμα: ' + ll6(lat, lon), 'https://www.google.com/maps/search/?api=1&query=' + lat.toFixed(7) + ',' + lon.toFixed(7));
+  } else {
+    lines.push('Θέση γεωτεμαχίου:', G.mapsUrl(ps[0]));
+  }
+  return lines.join('\n');
+}
 function parcelsText(list) {
   return list.map(p => {
-    let a = ''; try { a = ' · ' + f2(G.partArea({ outer: p.coords, holes: p.holes || [] })) + ' τ.μ.'; } catch (e) { /* χωρίς εμβαδόν */ }
-    return (p.kaek ? 'ΚΑΕΚ ' + p.kaek : p.name) + a + '\n' + G.mapsUrl(p);
+    const lines = [p.kaek ? 'ΚΑΕΚ ' + p.kaek : p.name];
+    try { lines.push('Εμβαδόν: ' + f2(G.partArea({ outer: p.coords, holes: p.holes || [] })) + ' τ.μ.'); } catch (e) { /* χωρίς εμβαδόν */ }
+    lines.push(G.mapsUrl(p));
+    return lines.join('\n');
   }).join('\n\n');
 }
 const safeName = s => String(s || 'geotemachia').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80);
@@ -200,7 +222,7 @@ $('plist').addEventListener('click', async e => {
   if (act === 'map') { show('map'); drawMap(); fitTo([p]); }
   if (act === 'gm') openExternal(G.mapsUrl(p));
   if (act === 'kmz') download(kmzBlob([p], p.name), safeName(p.kaek || p.name) + '.kmz');
-  if (act === 'share') shareFile(kmzBlob([p], p.name), safeName(p.kaek || p.name) + '.kmz', parcelsText([p]));
+  if (act === 'share') shareText(parcelsText([p]), p.kaek ? 'ΚΑΕΚ ' + p.kaek : p.name);
   if (act === 'ren') {
     const name = await sheet('Μετονομασία', `<input id="renIn" value="${esc(p.name)}" aria-label="Όνομα">`,
       [{ label: 'Αποθήκευση', value: box => box.querySelector('#renIn').value.trim(), cls: 'pri' }, { label: 'Άκυρο', value: null }]);
@@ -211,7 +233,7 @@ $('plist').addEventListener('click', async e => {
   }
 });
 $('kmzAll').addEventListener('click', () => project.length ? download(kmzBlob(project, 'Γεωτεμάχια'), 'geotemachia.kmz') : toast('Το έργο είναι άδειο.'));
-$('shareAll').addEventListener('click', () => project.length ? shareFile(kmzBlob(project, 'Γεωτεμάχια'), 'geotemachia.kmz', parcelsText(project)) : toast('Το έργο είναι άδειο.'));
+$('shareAll').addEventListener('click', () => project.length ? shareText(parcelsText(project), 'Γεωτεμάχια') : toast('Το έργο είναι άδειο.'));
 $('saveProj').addEventListener('click', () => project.length ? download(new Blob([G.projectJson(project)], { type: 'application/json' }), 'geotemachia_erg.json') : toast('Το έργο είναι άδειο.'));
 $('openProj').addEventListener('click', () => $('projFile').click());
 $('projFile').addEventListener('change', async e => {
@@ -250,7 +272,7 @@ function resultCard(f, ctx = {}) {
     if (a === 'add') addParcels(ps);
     if (a === 'map') { document.querySelector('.sheet')?.remove(); show('map'); setTimeout(() => fitTo(ps), 60); }
     if (a === 'kmz') download(kmzBlob(ps, f.kaek), f.kaek + '.kmz');
-    if (a === 'share') shareFile(kmzBlob(ps, f.kaek), f.kaek + '.kmz', `ΚΑΕΚ ${f.kaek} · ${f2(area)} τ.μ.\n${G.mapsUrl(ps[0])}`);
+    if (a === 'share') shareText(featureShareText(f, area, ps, ctx), 'ΚΑΕΚ ' + f.kaek);
     if (a === 'gm') openExternal(G.mapsUrl(ps[0]));
   });
   return el;
@@ -266,7 +288,7 @@ function renderResults(res, ctx) {
       : `<b>Δεν βρέθηκε γεωτεμάχιο στο σημείο</b><p class="small">Πιθανόν δρόμος, ρέμα, αιγιαλός ή περιοχή που δεν έχει ενταχθεί στο Λειτουργούν Κτηματολόγιο.</p>`;
     box.appendChild(c);
   }
-  res.inside.forEach(f => box.appendChild(resultCard(f, { accuracy: ctx.accuracy, title: 'ΚΑΕΚ στο σημείο' })));
+  res.inside.forEach(f => box.appendChild(resultCard(f, { accuracy: ctx.accuracy, x: ctx.x, y: ctx.y, title: 'ΚΑΕΚ στο σημείο' })));
   if (res.near.length) {
     const c = document.createElement('div'); c.className = 'card';
     c.innerHTML = `<b>Κοντινά γεωτεμάχια (εντός ±${f0(ctx.radius)} m)</b>` + res.near.slice(0, 8).map((f, i) =>
@@ -351,7 +373,7 @@ function initMap() {
     if (!pickMode) return;
     pickMode = false; $('pickBtn').classList.remove('pri');
     const res = await lookupLatLon(e.latlng.lat, e.latlng.lng, 0, 'Σημείο χάρτη');
-    if (res && res.inside.length) sheet('ΚΑΕΚ στο σημείο', (() => { const d = document.createElement('div'); res.inside.forEach(f => d.appendChild(resultCard(f))); return d; })(), [{ label: 'Κλείσιμο', value: null }]);
+    if (res && res.inside.length) sheet('ΚΑΕΚ στο σημείο', (() => { const d = document.createElement('div'); const [px, py] = G.wgs84ToEgsa(e.latlng.lat, e.latlng.lng); res.inside.forEach(f => d.appendChild(resultCard(f, { x: px, y: py }))); return d; })(), [{ label: 'Κλείσιμο', value: null }]);
     else if (res) toast('Δεν βρέθηκε γεωτεμάχιο στο σημείο.');
   });
 }
@@ -784,7 +806,14 @@ function openEditor(src) {
 /* ---------- Εκκίνηση ---------- */
 renderProject(); renderProviders(); loadStoredPack();
 $('verInfo').textContent = 'Γεωτεμάχια Mobile v' + VERSION;
-if (!NB && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!NB && 'serviceWorker' in navigator && location.protocol !== 'file:') {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {   // νέα έκδοση εγκαταστάθηκε → φόρτωσέ τη αμέσως
+    if (hadController && !reloaded) { reloaded = true; location.reload(); }
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+}
 window.__gm = { lookupLatLon, openPack, get pack() { return pack; }, get project() { return project; }, show, addParcels };
 
 /* ---------- Κουμπί «Πίσω» του Android (καλείται από την εφαρμογή APK) ---------- */

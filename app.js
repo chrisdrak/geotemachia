@@ -1,7 +1,7 @@
 /* Γεωτεμάχια Mobile — εφαρμογή κινητού (PWA). */
 {
 'use strict';
-const VERSION = '1.5';
+const VERSION = '1.6';
 const G = window.GeoCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -815,6 +815,34 @@ if (!NB && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
 }
 window.__gm = { lookupLatLon, openPack, get pack() { return pack; }, get project() { return project; }, show, addParcels };
+
+/* ---------- Καθαρισμός: νέα αναζήτηση χωρίς κλείσιμο της εφαρμογής ---------- */
+const gpsHint = $('gpsState').textContent;
+function clearSearch() {
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  lastFix = null; lastResults = []; pickMode = false;
+  $('pickBtn')?.classList.remove('pri'); $('gpsBtn').disabled = false; $('gpsBtn').lastChild.textContent = 'Βρες ΚΑΕΚ από τη θέση μου';
+  $('results').innerHTML = ''; $('gpsState').textContent = gpsHint;
+  $('locInput').value = ''; $('kaekInput').value = '';
+  document.querySelectorAll('.sheet').forEach(x => x.remove());
+  hideDragInfo();
+  if (map) drawMap();
+  window.scrollTo(0, 0);
+}
+async function askClear() {
+  const choice = await sheet('Καθαρισμός',
+    '<p>Καθαρίζονται τα αποτελέσματα, το στίγμα και ό,τι φαίνεται στον χάρτη από την προηγούμενη αναζήτηση.</p>' +
+    (project.length ? `<p class="small">Το Έργο έχει ${project.length} γεωτεμάχιο/α. Θέλεις να αδειάσει κι αυτό;</p>` : ''),
+    [{ label: 'Καθαρισμός αναζήτησης', value: 'search', cls: 'pri' }]
+      .concat(project.length ? [{ label: 'Καθαρισμός και του Έργου', value: 'all', cls: 'danger' }] : [])
+      .concat([{ label: 'Άκυρο', value: null }]));
+  if (!choice) return;
+  if (choice === 'all') { project = []; saveProject(); renderProject(); }
+  clearSearch();
+  toast(choice === 'all' ? 'Καθαρίστηκαν αναζήτηση και Έργο.' : 'Έτοιμο για νέα αναζήτηση.');
+}
+$('clearBtn').addEventListener('click', askClear);
+$('clearMapBtn').addEventListener('click', askClear);
 
 /* ---------- Κουμπί «Πίσω» του Android (καλείται από την εφαρμογή APK) ---------- */
 window.__androidBack = function () {

@@ -67,6 +67,7 @@ nav button[aria-current=true]{color:var(--pri2)}
 <section class="view on" id="v-find" aria-label="Εύρεση ΚΑΕΚ">
   <button class="pri" id="gpsBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/></svg>Βρες ΚΑΕΚ από τη θέση μου</button>
   <div id="gpsState" class="small">Χρησιμοποιεί το GPS του κινητού και το πακέτο ΚΑΕΚ της συσκευής — δεν χρειάζεται internet.</div>
+  <button id="clearBtn" class="ghost clearbtn">🧹 Καθαρισμός — νέα αναζήτηση</button>
   <div id="results"></div>
   <div class="card">
     <label for="locInput">Συντεταγμένες, σύνδεσμος Google Maps ή Χ Υ ΕΓΣΑ'87</label>
@@ -91,6 +92,8 @@ nav button[aria-current=true]{color:var(--pri2)}
 .me-pin span{position:absolute;left:12px;top:12px;width:20px;height:20px;border-radius:50%;background:#2f80ed;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,128,237,.25),0 1px 4px rgba(0,0,0,.5);box-sizing:border-box}
 .leaflet-marker-dragging .me-pin span,.me-pin.leaflet-drag-target span{transform:scale(1.25)}
 #map{position:relative}
+.clearbtn{width:100%;margin:8px 0 4px}
+#clearMapBtn{flex:0 0 auto}
 #dragInfo{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:1000;background:rgba(15,40,60,.92);color:#fff;padding:8px 12px;border-radius:10px;font-size:15px;font-weight:600;max-width:92%;text-align:center;display:none;pointer-events:none}
 </style>
 <section class="view" id="v-map" aria-label="Χάρτης">
@@ -101,7 +104,7 @@ nav button[aria-current=true]{color:var(--pri2)}
     <label><input type="checkbox" id="optLabels" checked> Ετικέτες</label>
   </div>
   <div id="map"></div>
-  <div class="mapbar"><button id="pickBtn" class="ghost">Σημείο στον χάρτη → ΚΑΕΚ</button><button id="meBtn" class="ghost">Η θέση μου</button><button id="fitBtn" class="ghost">Όλα</button></div>
+  <div class="mapbar"><button id="pickBtn" class="ghost">Σημείο στον χάρτη → ΚΑΕΚ</button><button id="meBtn" class="ghost">Η θέση μου</button><button id="fitBtn" class="ghost">Όλα</button><button id="clearMapBtn" class="ghost" aria-label="Καθαρισμός" title="Καθαρισμός">🧹</button></div>
 </section>
 
 <section class="view" id="v-docs" aria-label="Έγγραφα">
